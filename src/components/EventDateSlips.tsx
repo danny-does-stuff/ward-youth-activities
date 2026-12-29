@@ -105,12 +105,14 @@ function OccurrenceFields({
 export function EventDateSlips({
   occurrences,
   multiple,
+  allowAdd = true,
   onChange,
   onAdd,
   onRemove,
 }: {
   occurrences: Array<EventOccurrence>
   multiple: boolean
+  allowAdd?: boolean
   onChange: (id: string, patch: Partial<EventOccurrence>) => void
   onAdd: () => void
   onRemove: (id: string) => void
@@ -154,13 +156,15 @@ export function EventDateSlips({
             />
           )}
 
-      <button
-        type="button"
-        onClick={onAdd}
-        className="text-sm font-extrabold text-[var(--marker)]"
-      >
-        Add date
-      </button>
+      {allowAdd && (
+        <button
+          type="button"
+          onClick={onAdd}
+          className="text-sm font-extrabold text-[var(--marker)]"
+        >
+          Add date
+        </button>
+      )}
     </div>
   )
 }

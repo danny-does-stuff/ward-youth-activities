@@ -116,6 +116,49 @@ export async function listYouthNames(): Promise<Array<string>> {
   return rows.map((row) => row.name)
 }
 
+export async function listYouths(): Promise<Array<{ id: number; name: string }>> {
+  return getDb()
+    .select({ id: youths.id, name: youths.name })
+    .from(youths)
+    .orderBy(youths.name)
+}
+
+export async function renameYouth(
+  id: number,
+  name: string,
+): Promise<{ id: number; name: string }> {
+  const normalized = normalizeYouthName(name)
+  if (!normalized) {
+    throw new Error('Youth name is required')
+  }
+
+  const db = getDb()
+  const [current] = await db.select().from(youths).where(eq(youths.id, id)).limit(1)
+  if (!current) {
+    throw new Error('Youth not found')
+  }
+
+  const [taken] = await db
+    .select()
+    .from(youths)
+    .where(sql`lower(${youths.name}) = ${normalized.toLowerCase()}`)
+    .limit(1)
+  if (taken && taken.id !== id) {
+    throw new Error('That youth name is already on the list')
+  }
+
+  const [updated] = await db
+    .update(youths)
+    .set({ name: normalized })
+    .where(eq(youths.id, id))
+    .returning({ id: youths.id, name: youths.name })
+
+  if (!updated) {
+    throw new Error('Could not save youth name')
+  }
+  return updated
+}
+
 async function findOrCreateYouth(name: string) {
   const normalized = normalizeYouthName(name)
   const db = getDb()
@@ -228,20 +271,44 @@ export async function addYouthToEvent(
   return getEventById(eventId)
 }
 
-export async function updateEventTimes(
+export async function updateEvent(
   id: number,
-  starts_at: string,
-  ends_at: string,
+  event: Omit<YouthEvent, 'id' | 'created_at' | 'participant_names' | 'approved'> & {
+    participant_names: Array<string>
+  },
 ): Promise<YouthEvent | null> {
   const existing = await getEventById(id)
   if (!existing) {
     return null
   }
 
-  await getDb()
+  const names = uniqueYouthNames(event.participant_names)
+  if (names.length === 0) {
+    throw new Error('At least one youth is required')
+  }
+
+  const db = getDb()
+  await db
     .update(events)
-    .set({ starts_at, ends_at, tz_version: 1 })
+    .set({
+      title: event.title,
+      starts_at: event.starts_at,
+      ends_at: event.ends_at,
+      location_name: event.location_name ?? null,
+      address: event.address ?? null,
+      contact_name: event.contact_name ?? null,
+      contact_email: event.contact_email ?? null,
+      contact_phone: event.contact_phone ?? null,
+      notes: event.notes ?? null,
+      tz_version: 1,
+    })
     .where(eq(events.id, id))
+
+  await db.delete(eventYouth).where(eq(eventYouth.event_id, id))
+  for (const name of names) {
+    const youth = await findOrCreateYouth(name)
+    await attachYouth(id, youth.id)
+  }
 
   return getEventById(id)
 }

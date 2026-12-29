@@ -1,29 +1,14 @@
 import { CalendarPlus, ChevronDown, MapPin, Pencil, Trash2, UserPlus } from 'lucide-react'
 import { useState } from 'react'
-import { z } from 'zod'
 import { downloadEventIcs, googleCalendarUrl } from '../lib/calendar'
-import { eventWhenSchema, type EventWhenInput } from '../lib/event-form'
 import {
   formatContact,
   formatParticipantNames,
   formatPlace,
   formatTimeRange,
-  wallDateTime,
 } from '../lib/schedule'
 import type { YouthEvent } from '../lib/types'
 import { YouthNameInput } from './YouthNameInput'
-
-function whenFromEvent(event: YouthEvent): EventWhenInput {
-  const start = wallDateTime(event.starts_at)
-  const end = wallDateTime(event.ends_at)
-  const sameTime =
-    new Date(event.starts_at).getTime() === new Date(event.ends_at).getTime()
-  return {
-    date: start.date,
-    start_time: start.time,
-    end_time: sameTime ? '' : end.time,
-  }
-}
 
 const openById = new Map<number, boolean>()
 
@@ -33,14 +18,14 @@ export function EventCard({
   defaultOpen = false,
   onAddYouth,
   onDelete,
-  onEditWhen,
+  onEdit,
 }: {
   event: YouthEvent
   knownYouthNames?: Array<string>
   defaultOpen?: boolean
   onAddYouth?: (name: string) => Promise<void>
   onDelete?: () => Promise<void>
-  onEditWhen?: (when: EventWhenInput) => Promise<void>
+  onEdit?: () => void
 }) {
   const [open, setOpen] = useState(
     () => openById.get(event.id) ?? defaultOpen,
@@ -56,10 +41,6 @@ export function EventCard({
   const [addError, setAddError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [editingWhen, setEditingWhen] = useState(false)
-  const [when, setWhen] = useState(() => whenFromEvent(event))
-  const [savingWhen, setSavingWhen] = useState(false)
-  const [whenError, setWhenError] = useState<string | null>(null)
 
   async function handleAddYouth(e: React.FormEvent) {
     e.preventDefault()
@@ -128,124 +109,6 @@ export function EventCard({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="space-y-1.5 pb-2">
-            {editingWhen && onEditWhen ? (
-              <form
-                className="space-y-3"
-                onSubmit={async (e) => {
-                  e.preventDefault()
-                  setWhenError(null)
-                  setSavingWhen(true)
-                  try {
-                    const parsed = eventWhenSchema.parse({
-                      ...when,
-                      end_time: when.end_time?.trim() || undefined,
-                    })
-                    await onEditWhen(parsed)
-                    setEditingWhen(false)
-                  } catch (err) {
-                    if (err instanceof z.ZodError) {
-                      setWhenError(
-                        err.issues[0]?.message || 'Check the date and times',
-                      )
-                    } else {
-                      setWhenError('Could not save the time. Try again.')
-                    }
-                  } finally {
-                    setSavingWhen(false)
-                  }
-                }}
-              >
-                <div>
-                  <label
-                    htmlFor={`edit-date-${event.id}`}
-                    className="block text-sm font-extrabold"
-                  >
-                    Date
-                  </label>
-                  <input
-                    type="date"
-                    id={`edit-date-${event.id}`}
-                    required
-                    value={when.date}
-                    onChange={(e) =>
-                      setWhen((prev) => ({ ...prev, date: e.target.value }))
-                    }
-                    className="field"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label
-                      htmlFor={`edit-start-${event.id}`}
-                      className="block text-sm font-extrabold"
-                    >
-                      Starts
-                    </label>
-                    <input
-                      type="time"
-                      id={`edit-start-${event.id}`}
-                      required
-                      value={when.start_time}
-                      onChange={(e) =>
-                        setWhen((prev) => ({
-                          ...prev,
-                          start_time: e.target.value,
-                        }))
-                      }
-                      className="field"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={`edit-end-${event.id}`}
-                      className="block text-sm font-extrabold"
-                    >
-                      Ends
-                      <span className="font-normal text-[var(--muted)]">
-                        {' '}
-                        (optional)
-                      </span>
-                    </label>
-                    <input
-                      type="time"
-                      id={`edit-end-${event.id}`}
-                      value={when.end_time ?? ''}
-                      onChange={(e) =>
-                        setWhen((prev) => ({
-                          ...prev,
-                          end_time: e.target.value,
-                        }))
-                      }
-                      className="field"
-                    />
-                  </div>
-                </div>
-                {whenError && (
-                  <p className="text-sm text-[var(--danger)]">{whenError}</p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="submit"
-                    disabled={savingWhen}
-                    className="sticky-btn text-base"
-                  >
-                    {savingWhen ? 'Saving…' : 'Save time'}
-                  </button>
-                  <button
-                    type="button"
-                    className="min-h-11 px-3 font-extrabold"
-                    onClick={() => {
-                      setEditingWhen(false)
-                      setWhen(whenFromEvent(event))
-                      setWhenError(null)
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <>
             {place && (
               <p className="flex items-start gap-2 text-sm">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
@@ -334,7 +197,7 @@ export function EventCard({
               </div>
             )}
 
-            {(onDelete || onEditWhen) && (
+            {(onDelete || onEdit) && (
               <div className="flex items-end justify-between gap-2">
                 <div>
                   {onDelete &&
@@ -372,24 +235,20 @@ export function EventCard({
                       </button>
                     ))}
                 </div>
-                {onEditWhen && (
+                {onEdit && (
                   <button
                     type="button"
                     className="inline-flex min-h-11 min-w-11 items-center justify-center text-[var(--marker)]"
-                    aria-label="Edit time"
+                    aria-label="Edit event"
                     onClick={() => {
-                      setWhen(whenFromEvent(event))
-                      setWhenError(null)
                       setConfirmDelete(false)
-                      setEditingWhen(true)
+                      onEdit()
                     }}
                   >
                     <Pencil className="h-4 w-4" aria-hidden />
                   </button>
                 )}
               </div>
-            )}
-              </>
             )}
         </div>
       </div>

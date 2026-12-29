@@ -19,6 +19,7 @@ export const events = sqliteTable('events', {
   approved: integer('approved', { mode: 'boolean' }).notNull().default(false),
   created_at: text('created_at').notNull(),
   tz_version: integer('tz_version').notNull().default(0),
+  edit_token_hash: text('edit_token_hash'),
 })
 
 export const youths = sqliteTable('youths', {

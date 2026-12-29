@@ -6,7 +6,14 @@ import { EventDayPad } from '../components/EventDayPad'
 import { SiteChrome } from '../components/SiteChrome'
 import { getWardName } from '../lib/auth.server'
 import { addYouthFn } from '../lib/event-actions'
-import { getKnownYouthNames, getUpcomingEvents } from '../lib/events.server'
+import {
+  getEditableEventIds,
+  getKnownYouthNames,
+  getUpcomingEvents,
+  removeEvent,
+  requireEventEditor,
+} from '../lib/events.server'
+import { forgetEditToken } from '../lib/edit-cookie.server'
 import { groupByWeek } from '../lib/schedule'
 
 const homeSearch = z.object({
@@ -24,10 +31,24 @@ const getHomeData = createServerFn({
   return {
     events,
     knownYouthNames,
+    editableIds: await getEditableEventIds(events.map((event) => event.id)),
     wardName: getWardName(),
     now: new Date().toISOString(),
   }
 })
+
+const deleteOwnEventFn = createServerFn({ method: 'POST' })
+  .validator((data: { id: number }) => {
+    return z.object({ id: z.number() }).parse(data)
+  })
+  .handler(async ({ data }) => {
+    await requireEventEditor(data.id)
+    const deleted = await removeEvent(data.id)
+    if (deleted) {
+      forgetEditToken(data.id)
+    }
+    return deleted
+  })
 
 export const Route = createFileRoute('/')({
   component: Home,
@@ -38,7 +59,8 @@ export const Route = createFileRoute('/')({
 function Home() {
   const router = useRouter()
   const { event: highlightId, posted } = Route.useSearch()
-  const { events, knownYouthNames, wardName, now } = Route.useLoaderData()
+  const { events, knownYouthNames, editableIds, wardName, now } =
+    Route.useLoaderData()
   const weeks = groupByWeek(events, new Date(now))
 
   useEffect(() => {
@@ -64,6 +86,15 @@ function Home() {
   async function handleAddYouth(eventId: number, name: string) {
     await addYouthFn({ data: { eventId, name } })
     await router.invalidate()
+  }
+
+  async function handleDelete(eventId: number) {
+    await deleteOwnEventFn({ data: { id: eventId } })
+    await router.invalidate()
+  }
+
+  function handleEdit(eventId: number) {
+    void router.navigate({ to: '/edit', search: { event: eventId } })
   }
 
   return (
@@ -116,6 +147,9 @@ function Home() {
                   highlightId={highlightId}
                   knownYouthNames={knownYouthNames}
                   onAddYouth={handleAddYouth}
+                  editableIds={editableIds}
+                  onDelete={handleDelete}
+                  onEdit={handleEdit}
                 />
               ))}
             </section>

@@ -1,4 +1,4 @@
-import type { EventOccurrence } from '../lib/event-form'
+import { addOneHour, type EventOccurrence } from '../lib/event-form'
 
 function OccurrenceFields({
   occurrence,
@@ -62,6 +62,11 @@ function OccurrenceFields({
             id={`${prefix}-end`}
             value={occurrence.end_time}
             onChange={(e) => onChange({ end_time: e.target.value })}
+            onFocus={() => {
+              if (!occurrence.end_time && occurrence.start_time) {
+                onChange({ end_time: addOneHour(occurrence.start_time) })
+              }
+            }}
             className="field"
           />
         </div>
@@ -71,7 +76,7 @@ function OccurrenceFields({
           htmlFor={`${prefix}-place`}
           className="block text-sm font-extrabold"
         >
-          Place
+          Where
         </label>
         <input
           type="text"
@@ -79,7 +84,7 @@ function OccurrenceFields({
           value={occurrence.location_name}
           onChange={(e) => onChange({ location_name: e.target.value })}
           className="field"
-          placeholder="Acorn Park Soccer Fields"
+          placeholder="e.g. FieldhouseUSA, Court 8"
         />
       </div>
       <div>
@@ -87,7 +92,7 @@ function OccurrenceFields({
           htmlFor={`${prefix}-address`}
           className="block text-sm font-extrabold"
         >
-          Address
+          Street address
         </label>
         <input
           type="text"
@@ -95,8 +100,9 @@ function OccurrenceFields({
           value={occurrence.address}
           onChange={(e) => onChange({ address: e.target.value })}
           className="field"
-          placeholder="123 Main St"
+          placeholder="e.g. 123 Main St"
         />
+        <p className="mt-1 text-sm text-[var(--muted)]">Used for map directions</p>
       </div>
     </div>
   )

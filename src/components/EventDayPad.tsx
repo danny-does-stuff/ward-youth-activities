@@ -27,6 +27,7 @@ export function EventDayPad({
             key={event.id}
             event={event}
             defaultOpen={event.id === highlightId}
+            highlighted={event.id === highlightId}
             knownYouthNames={knownYouthNames}
             onAddYouth={(name) => onAddYouth(event.id, name)}
             onDelete={onDelete ? () => onDelete(event.id) : undefined}

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { localDateTime } from './schedule'
+import { localDateTime, wallDateTime } from './schedule'
+import type { YouthEvent } from './types'
 
 export type EventOccurrence = {
   id: string
@@ -8,6 +9,16 @@ export type EventOccurrence = {
   end_time: string
   location_name: string
   address: string
+}
+
+export type EventFormState = {
+  title: string
+  participant_names: Array<string>
+  contact_name: string
+  contact_email: string
+  contact_phone: string
+  notes: string
+  occurrences: Array<EventOccurrence>
 }
 
 export function newOccurrenceId(): string {
@@ -36,6 +47,70 @@ export function occurrenceFromPrevious(previous: EventOccurrence): EventOccurren
   }
 }
 
+export const emptyFormState: EventFormState = {
+  title: '',
+  participant_names: [''],
+  contact_name: '',
+  contact_email: '',
+  contact_phone: '',
+  notes: '',
+  occurrences: [emptyOccurrence()],
+}
+
+export function formStateFromEvent(event: YouthEvent): EventFormState {
+  const start = wallDateTime(event.starts_at)
+  const end = wallDateTime(event.ends_at)
+  const sameTime =
+    new Date(event.starts_at).getTime() === new Date(event.ends_at).getTime()
+  return {
+    title: event.title,
+    participant_names:
+      event.participant_names.length > 0 ? event.participant_names : [''],
+    contact_name: event.contact_name ?? '',
+    contact_email: event.contact_email ?? '',
+    contact_phone: event.contact_phone ?? '',
+    notes: event.notes ?? '',
+    occurrences: [
+      {
+        id: 'first',
+        date: start.date,
+        start_time: start.time,
+        end_time: sameTime ? '' : end.time,
+        location_name: event.location_name ?? '',
+        address: event.address ?? '',
+      },
+    ],
+  }
+}
+
+export function submitPayloadFromForm(
+  formData: EventFormState,
+  multiple: boolean,
+): SubmitEventInput {
+  const occurrences = multiple
+    ? formData.occurrences
+    : formData.occurrences.slice(0, 1)
+  return {
+    title: formData.title,
+    participant_names: formData.participant_names.filter(
+      (name) => name.trim().length > 0,
+    ),
+    contact_name: formData.contact_name,
+    contact_email: formData.contact_email,
+    contact_phone: formData.contact_phone,
+    notes: formData.notes,
+    occurrences: occurrences.map(
+      ({ date, start_time, end_time, location_name, address }) => ({
+        date,
+        start_time,
+        end_time: end_time.trim() || undefined,
+        location_name,
+        address,
+      }),
+    ),
+  }
+}
+
 function refineEndAfterStart(
   occurrence: { date: string; start_time: string; end_time?: string },
   ctx: z.RefinementCtx,
@@ -53,6 +128,8 @@ function refineEndAfterStart(
     })
   }
 }
+
+export const eventTitleSchema = z.string().trim().min(1, 'Add an event title')
 
 export const eventWhenSchema = z
   .object({
@@ -72,7 +149,7 @@ const occurrenceSchema = eventWhenSchema.and(
 )
 
 export const submitEventSchema = z.object({
-  title: z.string().trim().min(1, 'Add an event title'),
+  title: eventTitleSchema,
   participant_names: z
     .array(z.string().trim().min(1, 'Add at least one youth'))
     .min(1, 'Add at least one youth'),
@@ -89,3 +166,15 @@ export const submitEventSchema = z.object({
 })
 
 export type SubmitEventInput = z.infer<typeof submitEventSchema>
+
+export const editEventSchema = submitEventSchema.extend({
+  id: z.number(),
+  occurrences: z.array(occurrenceSchema).length(1, 'Edit one date at a time'),
+})
+
+export type EditEventInput = z.infer<typeof editEventSchema>
+
+export const youthNameSchema = z.object({
+  id: z.number(),
+  name: z.string().trim().min(1, 'Youth name is required'),
+})

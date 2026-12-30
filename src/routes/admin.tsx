@@ -3,6 +3,7 @@ import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { EventDayPad } from '../components/EventDayPad'
+import { EventForm } from '../components/EventForm'
 import { SiteChrome } from '../components/SiteChrome'
 import {
   getWardName,
@@ -12,14 +13,25 @@ import {
   requireAdmin,
 } from '../lib/auth.server'
 import { addYouthFn } from '../lib/event-actions'
-import { eventWhenSchema, type EventWhenInput } from '../lib/event-form'
+import {
+  editEventSchema,
+  formStateFromEvent,
+  youthNameSchema,
+  type EditEventInput,
+} from '../lib/event-form'
 import {
   getAdminEvents,
   getKnownYouthNames,
+  getYouths,
   removeEvent,
-  updateEventWhen,
+  renameYouth,
+  saveEvent,
 } from '../lib/events.server'
 import { groupByDay, isUpcoming } from '../lib/schedule'
+
+const adminSearch = z.object({
+  edit: z.coerce.number().optional(),
+})
 
 const getAdminPage = createServerFn({ method: 'GET' }).handler(async () => {
   const authenticated = await isAdminAuthenticated()
@@ -29,17 +41,20 @@ const getAdminPage = createServerFn({ method: 'GET' }).handler(async () => {
       wardName: getWardName(),
       events: [],
       knownYouthNames: [],
+      youths: [],
     }
   }
-  const [events, knownYouthNames] = await Promise.all([
+  const [events, knownYouthNames, youths] = await Promise.all([
     getAdminEvents(),
     getKnownYouthNames(),
+    getYouths(),
   ])
   return {
     authenticated,
     wardName: getWardName(),
     events,
     knownYouthNames,
+    youths,
   }
 })
 
@@ -69,39 +84,50 @@ const deleteFn = createServerFn({ method: 'POST' })
     return removeEvent(data.id)
   })
 
-const updateWhenFn = createServerFn({ method: 'POST' })
-  .validator((data: { id: number } & EventWhenInput) => {
-    return z.object({ id: z.number() }).and(eventWhenSchema).parse(data)
+const updateEventFn = createServerFn({ method: 'POST' })
+  .validator((data: EditEventInput) => {
+    return editEventSchema.parse(data)
   })
   .handler(async ({ data }) => {
     await requireAdmin()
-    const event = await updateEventWhen(data.id, {
-      date: data.date,
-      start_time: data.start_time,
-      end_time: data.end_time,
-    })
+    const event = await saveEvent(data.id, data)
     if (!event) {
       throw new Error('Event not found')
     }
     return event
   })
 
+const renameYouthFn = createServerFn({ method: 'POST' })
+  .validator((data: { id: number; name: string }) => {
+    return youthNameSchema.parse(data)
+  })
+  .handler(async ({ data }) => {
+    await requireAdmin()
+    return renameYouth(data.id, data.name)
+  })
+
 export const Route = createFileRoute('/admin')({
   component: AdminPage,
+  validateSearch: (search) => adminSearch.parse(search),
   loader: async () => await getAdminPage(),
 })
 
 function AdminPage() {
   const router = useRouter()
-  const { authenticated, events, knownYouthNames, wardName } =
+  const { edit: editingId } = Route.useSearch()
+  const { authenticated, events, knownYouthNames, youths, wardName } =
     Route.useLoaderData()
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [youthDrafts, setYouthDrafts] = useState<Record<number, string>>({})
+  const [youthError, setYouthError] = useState<string | null>(null)
+  const [savingYouthId, setSavingYouthId] = useState<number | null>(null)
 
   const upcoming = groupByDay(events.filter((event) => isUpcoming(event)))
   const past = groupByDay(
     events.filter((event) => !isUpcoming(event)),
   ).reverse()
+  const editingEvent = events.find((event) => event.id === editingId)
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
@@ -125,14 +151,44 @@ function AdminPage() {
     await router.invalidate()
   }
 
-  async function handleEditWhen(id: number, when: EventWhenInput) {
-    await updateWhenFn({ data: { id, ...when } })
-    await router.invalidate()
-  }
-
   async function handleAddYouth(eventId: number, name: string) {
     await addYouthFn({ data: { eventId, name } })
     await router.invalidate()
+  }
+
+  async function openEditor(id: number) {
+    await router.navigate({ to: '/admin', search: { edit: id } })
+  }
+
+  async function closeEditor() {
+    await router.navigate({ to: '/admin', search: {} })
+  }
+
+  async function handleRenameYouth(id: number) {
+    const drafted = Object.hasOwn(youthDrafts, id) ? youthDrafts[id] : undefined
+    const name = drafted ?? youths.find((youth) => youth.id === id)?.name ?? ''
+    setYouthError(null)
+    setSavingYouthId(id)
+    try {
+      const parsed = youthNameSchema.parse({ id, name })
+      await renameYouthFn({ data: parsed })
+      setYouthDrafts((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+      await router.invalidate()
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        setYouthError(err.issues[0]?.message || 'Youth name is required')
+      } else if (err instanceof Error && err.message) {
+        setYouthError(err.message)
+      } else {
+        setYouthError('Could not save that youth name.')
+      }
+    } finally {
+      setSavingYouthId(null)
+    }
   }
 
   if (!authenticated) {
@@ -146,7 +202,7 @@ function AdminPage() {
             Leaders
           </h1>
           <p className="mt-2 text-[var(--muted)]">
-            Sign in to fix a time or take down an event that shouldn’t be here.
+            Sign in to fix an event or take down a mistake.
           </p>
           {error && (
             <p className="mt-4 text-[var(--danger)]" role="alert">
@@ -173,6 +229,42 @@ function AdminPage() {
     )
   }
 
+  if (editingEvent) {
+    return (
+      <SiteChrome wardName={wardName} current="admin">
+        <div className="mx-auto max-w-xl">
+          <h1 className="font-display text-4xl text-[var(--magnet)]">
+            Edit event
+          </h1>
+          <p className="mt-2 text-[var(--muted)]">
+            Change anything families will see on the schedule.
+          </p>
+          <EventForm
+            key={editingEvent.id}
+            knownYouthNames={knownYouthNames}
+            initial={formStateFromEvent(editingEvent)}
+            allowMultipleDates={false}
+            submitLabel="Save event"
+            savingLabel="Saving…"
+            errorFallback="Could not save the event. Try again."
+            onCancel={closeEditor}
+            onSubmit={async (data) => {
+              await updateEventFn({
+                data: {
+                  id: editingEvent.id,
+                  ...data,
+                  occurrences: data.occurrences.slice(0, 1),
+                },
+              })
+              await router.invalidate()
+              await closeEditor()
+            }}
+          />
+        </div>
+      </SiteChrome>
+    )
+  }
+
   return (
     <SiteChrome wardName={wardName} current="admin">
       <div className="mx-auto max-w-xl space-y-8">
@@ -182,7 +274,7 @@ function AdminPage() {
               Leaders
             </h1>
             <p className="mt-1 text-[var(--muted)]">
-              New posts already show on the schedule. Edit a time or delete a mistake.
+              New posts already show on the schedule. Edit an event or delete a mistake.
             </p>
           </div>
           <button
@@ -212,7 +304,7 @@ function AdminPage() {
                 knownYouthNames={knownYouthNames}
                 onAddYouth={handleAddYouth}
                 onDelete={handleDelete}
-                onEditWhen={handleEditWhen}
+                onEdit={openEditor}
               />
             ))
           )}
@@ -228,11 +320,61 @@ function AdminPage() {
                 knownYouthNames={knownYouthNames}
                 onAddYouth={handleAddYouth}
                 onDelete={handleDelete}
-                onEditWhen={handleEditWhen}
+                onEdit={openEditor}
               />
             ))}
           </section>
         )}
+
+        <section className="space-y-4">
+          <h2 className="font-display text-3xl">Youth names</h2>
+          <p className="text-[var(--muted)]">
+            Rename a youth here and every event that lists them updates too.
+          </p>
+          {youthError && (
+            <p className="text-[var(--danger)]" role="alert">
+              {youthError}
+            </p>
+          )}
+          {youths.length === 0 ? (
+            <p className="text-[var(--muted)]">No youth names yet.</p>
+          ) : (
+            <ul className="space-y-3">
+              {youths.map((youth) => (
+                <li key={youth.id} className="flex items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <label
+                      htmlFor={`youth-record-${youth.id}`}
+                      className="block text-sm font-extrabold"
+                    >
+                      Youth name
+                    </label>
+                    <input
+                      id={`youth-record-${youth.id}`}
+                      className="field"
+                      value={youthDrafts[youth.id] ?? youth.name}
+                      onChange={(e) => {
+                        setYouthDrafts((prev) => ({
+                          ...prev,
+                          [youth.id]: e.target.value,
+                        }))
+                        setYouthError(null)
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="sticky-btn text-base"
+                    disabled={savingYouthId === youth.id}
+                    onClick={() => handleRenameYouth(youth.id)}
+                  >
+                    {savingYouthId === youth.id ? 'Saving…' : 'Save'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </SiteChrome>
   )

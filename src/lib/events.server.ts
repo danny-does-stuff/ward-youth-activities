@@ -4,9 +4,12 @@ import {
   insertEvent,
   listEvents,
   listYouthNames,
-  updateEventTimes,
+  listYouths,
+  renameYouth as renameYouthRecord,
+  updateEvent as updateEventRecord,
 } from './db.server'
 import { isUpcoming, localDateTime, sortByStart } from './schedule'
+import type { SubmitEventInput } from './event-form'
 import type { YouthEvent } from './types'
 
 export type CreateEventOccurrence = {
@@ -36,6 +39,10 @@ export async function getKnownYouthNames(): Promise<Array<string>> {
   return listYouthNames()
 }
 
+export async function getYouths(): Promise<Array<{ id: number; name: string }>> {
+  return listYouths()
+}
+
 export async function getAdminEvents(): Promise<Array<YouthEvent>> {
   return listEvents()
 }
@@ -51,6 +58,11 @@ function occurrenceTimes(occurrence: CreateEventOccurrence) {
     starts_at,
     ends_at: end ? toUTCTimestamp(occurrence.date, end) : starts_at,
   }
+}
+
+function optionalText(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  return trimmed ? trimmed : undefined
 }
 
 export async function createEvent(
@@ -92,10 +104,32 @@ export async function removeEvent(id: number): Promise<boolean> {
   return deleteEvent(id)
 }
 
-export async function updateEventWhen(
-  eventId: number,
-  occurrence: CreateEventOccurrence,
+export async function saveEvent(
+  id: number,
+  input: SubmitEventInput,
 ): Promise<YouthEvent | null> {
+  const occurrence = input.occurrences[0]
+  if (!occurrence) {
+    throw new Error('Add at least one date')
+  }
   const { starts_at, ends_at } = occurrenceTimes(occurrence)
-  return updateEventTimes(eventId, starts_at, ends_at)
+  return updateEventRecord(id, {
+    title: input.title.trim(),
+    participant_names: input.participant_names,
+    starts_at,
+    ends_at,
+    location_name: optionalText(occurrence.location_name),
+    address: optionalText(occurrence.address),
+    contact_name: optionalText(input.contact_name),
+    contact_email: optionalText(input.contact_email),
+    contact_phone: optionalText(input.contact_phone),
+    notes: optionalText(input.notes),
+  })
+}
+
+export async function renameYouth(
+  id: number,
+  name: string,
+): Promise<{ id: number; name: string }> {
+  return renameYouthRecord(id, name)
 }

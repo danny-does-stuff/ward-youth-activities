@@ -21,19 +21,32 @@ export function EventDayPad({
       <h3 className="font-display bg-[color-mix(in_srgb,var(--marker)_12%,transparent)] px-4 py-2 text-xl tracking-wide">
         {group.label}
       </h3>
-      <div className="px-4">
-        {group.events.map((event) => (
-          <EventCard
-            key={event.id}
-            event={event}
-            defaultOpen={event.id === highlightId}
-            highlighted={event.id === highlightId}
-            knownYouthNames={knownYouthNames}
-            onAddYouth={(name) => onAddYouth(event.id, name)}
-            onDelete={onDelete ? () => onDelete(event.id) : undefined}
-            onEdit={onEdit ? () => onEdit(event.id) : undefined}
-          />
-        ))}
+      <div>
+        {group.events.map((event, index) => {
+          const highlighted = event.id === highlightId
+          return (
+            <div
+              key={event.id}
+              className={
+                highlighted
+                  ? 'bg-[color-mix(in_srgb,var(--sticky)_42%,transparent)]'
+                  : undefined
+              }
+            >
+              <div className="px-4">
+                <EventCard
+                  event={event}
+                  defaultOpen={highlighted}
+                  isLast={index === group.events.length - 1}
+                  knownYouthNames={knownYouthNames}
+                  onAddYouth={(name) => onAddYouth(event.id, name)}
+                  onDelete={onDelete ? () => onDelete(event.id) : undefined}
+                  onEdit={onEdit ? () => onEdit(event.id) : undefined}
+                />
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

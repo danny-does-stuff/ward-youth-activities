@@ -198,33 +198,46 @@ export function EventCard({
             )}
 
             {(onDelete || onEdit) && (
-              <div className="flex items-end justify-between gap-2">
-                <div>
-                  {onDelete &&
-                    (confirmDelete ? (
-                      <div className="space-y-2 rounded-sm bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] p-3">
-                        <p className="text-sm font-extrabold">
-                          Delete {event.title}? This can’t be undone.
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            disabled={deleting}
-                            className="min-h-11 bg-[var(--danger)] px-4 font-extrabold text-[var(--magnet-ink)]"
-                            onClick={handleDelete}
-                          >
-                            {deleting ? 'Deleting…' : 'Delete event'}
-                          </button>
-                          <button
-                            type="button"
-                            className="min-h-11 px-3 font-extrabold"
-                            onClick={() => setConfirmDelete(false)}
-                          >
-                            Keep it
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
+              <div className="space-y-2">
+                {onDelete && confirmDelete ? (
+                  <div className="space-y-2 rounded-sm bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] p-3">
+                    <p className="text-sm font-extrabold">
+                      Delete {event.title}? This can’t be undone.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        className="min-h-11 bg-[var(--danger)] px-4 font-extrabold text-[var(--magnet-ink)]"
+                        onClick={handleDelete}
+                      >
+                        {deleting ? 'Deleting…' : 'Delete event'}
+                      </button>
+                      <button
+                        type="button"
+                        className="min-h-11 px-3 font-extrabold"
+                        onClick={() => setConfirmDelete(false)}
+                      >
+                        Keep it
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-end gap-3">
+                    {onEdit && (
+                      <button
+                        type="button"
+                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-extrabold text-[var(--marker)]"
+                        onClick={() => {
+                          setConfirmDelete(false)
+                          onEdit()
+                        }}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden />
+                        Edit
+                      </button>
+                    )}
+                    {onDelete && (
                       <button
                         type="button"
                         className="inline-flex min-h-11 items-center gap-1.5 text-sm font-extrabold text-[var(--danger)]"
@@ -233,20 +246,8 @@ export function EventCard({
                         <Trash2 className="h-4 w-4" aria-hidden />
                         Delete
                       </button>
-                    ))}
-                </div>
-                {onEdit && (
-                  <button
-                    type="button"
-                    className="inline-flex min-h-11 min-w-11 items-center justify-center text-[var(--marker)]"
-                    aria-label="Edit event"
-                    onClick={() => {
-                      setConfirmDelete(false)
-                      onEdit()
-                    }}
-                  >
-                    <Pencil className="h-4 w-4" aria-hidden />
-                  </button>
+                    )}
+                  </div>
                 )}
               </div>
             )}

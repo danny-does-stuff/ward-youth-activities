@@ -83,6 +83,90 @@ export function formStateFromEvent(event: YouthEvent): EventFormState {
   }
 }
 
+export function addOneHour(time: string): string {
+  const [hour, minute] = time.split(':').map(Number)
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) {
+    return time
+  }
+  const total = (hour * 60 + minute + 60) % (24 * 60)
+  const nextHour = Math.floor(total / 60)
+  const nextMinute = total % 60
+  return `${String(nextHour).padStart(2, '0')}:${String(nextMinute).padStart(2, '0')}`
+}
+
+export function previewEventsFromForm(
+  formData: EventFormState,
+  multiple: boolean,
+): Array<YouthEvent> {
+  const occurrences = multiple
+    ? formData.occurrences
+    : formData.occurrences.slice(0, 1)
+  const participant_names = formData.participant_names
+    .map((name) => name.trim())
+    .filter(Boolean)
+
+  return occurrences.flatMap((occurrence, index) => {
+    if (!occurrence.date || !occurrence.start_time) {
+      return []
+    }
+    try {
+      const starts_at = localDateTime(
+        occurrence.date,
+        occurrence.start_time,
+      ).toISOString()
+      const end = occurrence.end_time.trim()
+      const ends_at = end
+        ? localDateTime(occurrence.date, end).toISOString()
+        : starts_at
+      return [
+        {
+          id: -(index + 1),
+          title: formData.title.trim() || 'Event title',
+          participant_names,
+          starts_at,
+          ends_at,
+          location_name: occurrence.location_name.trim() || undefined,
+          address: occurrence.address.trim() || undefined,
+          contact_name: formData.contact_name.trim() || undefined,
+          contact_email: formData.contact_email.trim() || undefined,
+          contact_phone: formData.contact_phone.trim() || undefined,
+          notes: formData.notes.trim() || undefined,
+          approved: true,
+          created_at: starts_at,
+        },
+      ]
+    } catch {
+      return []
+    }
+  })
+}
+
+export function formErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof z.ZodError) {
+    return err.issues[0]?.message || fallback
+  }
+  if (err instanceof Error && err.message) {
+    try {
+      const parsed = JSON.parse(err.message) as unknown
+      if (
+        Array.isArray(parsed) &&
+        parsed[0] &&
+        typeof parsed[0] === 'object' &&
+        'message' in parsed[0] &&
+        typeof parsed[0].message === 'string'
+      ) {
+        return parsed[0].message
+      }
+    } catch {
+      // Keep the original message when it is already readable.
+    }
+    if (!err.message.startsWith('[') && err.message !== 'Unauthorized') {
+      return err.message
+    }
+  }
+  return fallback
+}
+
 export function submitPayloadFromForm(
   formData: EventFormState,
   multiple: boolean,

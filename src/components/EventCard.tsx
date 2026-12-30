@@ -16,6 +16,7 @@ export function EventCard({
   event,
   knownYouthNames = [],
   defaultOpen = false,
+  isLast = false,
   onAddYouth,
   onDelete,
   onEdit,
@@ -23,6 +24,7 @@ export function EventCard({
   event: YouthEvent
   knownYouthNames?: Array<string>
   defaultOpen?: boolean
+  isLast?: boolean
   onAddYouth?: (name: string) => Promise<void>
   onDelete?: () => Promise<void>
   onEdit?: () => void
@@ -75,7 +77,7 @@ export function EventCard({
   return (
     <article
       id={`event-${event.id}`}
-      className="border-b border-[var(--rule)] last:border-b-0"
+      className={isLast ? '' : 'border-b border-[var(--rule)]'}
     >
       <button
         type="button"

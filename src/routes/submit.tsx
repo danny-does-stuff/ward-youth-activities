@@ -39,6 +39,7 @@ function SubmitPage() {
 
         <EventForm
           knownYouthNames={knownYouthNames}
+          showPreview
           submitLabel="Post it for the ward"
           savingLabel="Posting…"
           cancelLabel="Back to schedule"
@@ -47,7 +48,11 @@ function SubmitPage() {
           }}
           onSubmit={async (data) => {
             const created = await submitEvent({ data })
-            await navigate({ to: '/', search: { event: created.id } })
+            await navigate({
+              to: '/',
+              search: { event: created.id, posted: true },
+              resetScroll: false,
+            })
           }}
         />
       </div>

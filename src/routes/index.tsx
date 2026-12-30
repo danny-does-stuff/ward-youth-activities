@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
@@ -10,6 +11,7 @@ import { groupByWeek } from '../lib/schedule'
 
 const homeSearch = z.object({
   event: z.coerce.number().optional(),
+  posted: z.coerce.boolean().optional(),
 })
 
 const getHomeData = createServerFn({
@@ -35,9 +37,29 @@ export const Route = createFileRoute('/')({
 
 function Home() {
   const router = useRouter()
-  const { event: highlightId } = Route.useSearch()
+  const { event: highlightId, posted } = Route.useSearch()
   const { events, knownYouthNames, wardName, now } = Route.useLoaderData()
   const weeks = groupByWeek(events, new Date(now))
+
+  useEffect(() => {
+    if (!highlightId) return
+    let cancelled = false
+    const scrollToCard = () => {
+      if (cancelled) return
+      document
+        .getElementById(`event-${highlightId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(scrollToCard)
+    })
+    const timeout = window.setTimeout(scrollToCard, 50)
+    return () => {
+      cancelled = true
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(timeout)
+    }
+  }, [highlightId])
 
   async function handleAddYouth(eventId: number, name: string) {
     await addYouthFn({ data: { eventId, name } })
@@ -61,6 +83,15 @@ function Home() {
             Add event
           </Link>
         </div>
+
+        {posted && (
+          <p
+            className="sticky top-0 z-10 bg-[color-mix(in_srgb,var(--sticky)_55%,var(--bg))] px-3 py-3 font-extrabold"
+            role="status"
+          >
+            Posted
+          </p>
+        )}
 
         {weeks.length === 0 ? (
           <div className="pad px-4 py-6">

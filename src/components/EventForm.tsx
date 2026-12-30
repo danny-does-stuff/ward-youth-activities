@@ -3,12 +3,15 @@ import { z } from 'zod'
 import {
   emptyFormState,
   emptyOccurrence,
+  formErrorMessage,
   occurrenceFromPrevious,
+  previewEventsFromForm,
   submitEventSchema,
   submitPayloadFromForm,
   type EventFormState,
   type SubmitEventInput,
 } from '../lib/event-form'
+import { EventCard } from './EventCard'
 import { EventDateSlips } from './EventDateSlips'
 import { YouthNameInput } from './YouthNameInput'
 
@@ -16,6 +19,7 @@ export function EventForm({
   knownYouthNames,
   initial = emptyFormState,
   allowMultipleDates = true,
+  showPreview = false,
   submitLabel,
   savingLabel,
   cancelLabel = 'Cancel',
@@ -26,6 +30,7 @@ export function EventForm({
   knownYouthNames: Array<string>
   initial?: EventFormState
   allowMultipleDates?: boolean
+  showPreview?: boolean
   submitLabel: string
   savingLabel: string
   cancelLabel?: string
@@ -64,7 +69,7 @@ export function EventForm({
       if (err instanceof z.ZodError) {
         setError(err.issues[0]?.message || 'Fill in the missing pieces and try again')
       } else {
-        setError(errorFallback)
+        setError(formErrorMessage(err, errorFallback))
       }
     } finally {
       setSaving(false)
@@ -74,6 +79,9 @@ export function EventForm({
   const dateCount = allowMultipleDates && multiple ? formData.occurrences.length : 1
   const buttonLabel =
     dateCount === 1 ? submitLabel : `Post ${dateCount} dates for the ward`
+  const previewEvents = showPreview
+    ? previewEventsFromForm(formData, allowMultipleDates && multiple)
+    : []
 
   return (
     <div>
@@ -210,6 +218,7 @@ export function EventForm({
               className="block text-sm font-extrabold"
             >
               Name
+              <span className="font-normal text-[var(--muted)]"> (optional)</span>
             </label>
             <input
               type="text"
@@ -227,6 +236,7 @@ export function EventForm({
               className="block text-sm font-extrabold"
             >
               Phone
+              <span className="font-normal text-[var(--muted)]"> (optional)</span>
             </label>
             <input
               type="tel"
@@ -246,6 +256,7 @@ export function EventForm({
               className="block text-sm font-extrabold"
             >
               Email
+              <span className="font-normal text-[var(--muted)]"> (optional)</span>
             </label>
             <input
               type="email"
@@ -273,6 +284,17 @@ export function EventForm({
             placeholder="Bring water. $5 entry fee."
           />
         </div>
+
+        {previewEvents.length > 0 && (
+          <div className="space-y-3">
+            <h2 className="font-display text-2xl">Preview</h2>
+            <div className="pad overflow-hidden rounded-sm px-4">
+              {previewEvents.map((event) => (
+                <EventCard key={event.id} event={event} />
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="flex gap-3 pb-4">
           <button type="submit" disabled={saving} className="sticky-btn flex-1">

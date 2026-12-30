@@ -8,6 +8,7 @@ export function EventDayPad({
   onAddYouth,
   onDelete,
   onEdit,
+  editableIds,
 }: {
   group: DayGroup
   highlightId?: number
@@ -15,6 +16,7 @@ export function EventDayPad({
   onAddYouth: (eventId: number, name: string) => Promise<void>
   onDelete?: (eventId: number) => Promise<void>
   onEdit?: (eventId: number) => void
+  editableIds?: Array<number>
 }) {
   return (
     <div className="pad overflow-hidden rounded-sm">
@@ -24,6 +26,7 @@ export function EventDayPad({
       <div>
         {group.events.map((event, index) => {
           const highlighted = event.id === highlightId
+          const canManage = !editableIds || editableIds.includes(event.id)
           return (
             <div
               key={event.id}
@@ -40,8 +43,12 @@ export function EventDayPad({
                   isLast={index === group.events.length - 1}
                   knownYouthNames={knownYouthNames}
                   onAddYouth={(name) => onAddYouth(event.id, name)}
-                  onDelete={onDelete ? () => onDelete(event.id) : undefined}
-                  onEdit={onEdit ? () => onEdit(event.id) : undefined}
+                  onDelete={
+                    onDelete && canManage ? () => onDelete(event.id) : undefined
+                  }
+                  onEdit={
+                    onEdit && canManage ? () => onEdit(event.id) : undefined
+                  }
                 />
               </div>
             </div>

@@ -1,6 +1,8 @@
 import {
   addYouthToEvent,
   deleteEvent,
+  getEventById,
+  getEventEditHash,
   insertEvent,
   listEvents,
   listYouthNames,
@@ -8,6 +10,12 @@ import {
   renameYouth as renameYouthRecord,
   updateEvent as updateEventRecord,
 } from './db.server'
+import {
+  hashEditToken,
+  newEditToken,
+  rememberEditTokens,
+  tokenForEvent,
+} from './edit-cookie.server'
 import { isUpcoming, localDateTime, sortByStart } from './schedule'
 import type { SubmitEventInput } from './event-form'
 import type { YouthEvent } from './types'
@@ -69,28 +77,66 @@ export async function createEvent(
   input: CreateEventInput,
 ): Promise<YouthEvent> {
   const created: Array<YouthEvent> = []
+  const tokens: Array<{ id: number; token: string }> = []
   for (const occurrence of input.occurrences) {
     const { starts_at, ends_at } = occurrenceTimes(occurrence)
-    created.push(
-      await insertEvent({
-        title: input.title.trim(),
-        participant_names: input.participant_names,
-        starts_at,
-        ends_at,
-        location_name: occurrence.location_name?.trim(),
-        address: occurrence.address?.trim(),
-        contact_name: input.contact_name?.trim(),
-        contact_email: input.contact_email?.trim(),
-        contact_phone: input.contact_phone?.trim(),
-        notes: input.notes?.trim(),
-        approved: true,
-      }),
-    )
+    const token = newEditToken()
+    const event = await insertEvent({
+      title: input.title.trim(),
+      participant_names: input.participant_names,
+      starts_at,
+      ends_at,
+      location_name: occurrence.location_name?.trim(),
+      address: occurrence.address?.trim(),
+      contact_name: input.contact_name?.trim(),
+      contact_email: input.contact_email?.trim(),
+      contact_phone: input.contact_phone?.trim(),
+      notes: input.notes?.trim(),
+      approved: true,
+      edit_token_hash: await hashEditToken(token),
+    })
+    created.push(event)
+    tokens.push({ id: event.id, token })
   }
   if (created.length === 0) {
     throw new Error('At least one date is required')
   }
+  rememberEditTokens(tokens)
   return created[0]
+}
+
+export async function canEditEvent(id: number): Promise<boolean> {
+  const token = tokenForEvent(id)
+  const hash = await getEventEditHash(id)
+  if (!token || !hash) {
+    return false
+  }
+  return (await hashEditToken(token)) === hash
+}
+
+export async function getEditableEventIds(
+  eventIds: Array<number>,
+): Promise<Array<number>> {
+  const editable: Array<number> = []
+  for (const id of eventIds) {
+    if (await canEditEvent(id)) {
+      editable.push(id)
+    }
+  }
+  return editable
+}
+
+export async function getEditableEvent(id: number): Promise<YouthEvent | null> {
+  if (!(await canEditEvent(id))) {
+    return null
+  }
+  return getEventById(id)
+}
+
+export async function requireEventEditor(id: number): Promise<void> {
+  if (!(await canEditEvent(id))) {
+    throw new Error('Unauthorized')
+  }
 }
 
 export async function addYouth(

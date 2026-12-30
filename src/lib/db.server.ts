@@ -215,9 +215,19 @@ export async function getEventById(id: number): Promise<YouthEvent | null> {
   return event
 }
 
+export async function getEventEditHash(id: number): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ edit_token_hash: events.edit_token_hash })
+    .from(events)
+    .where(eq(events.id, id))
+    .limit(1)
+  return row?.edit_token_hash ?? null
+}
+
 export async function insertEvent(
   event: Omit<YouthEvent, 'id' | 'created_at' | 'participant_names'> & {
     participant_names: Array<string>
+    edit_token_hash?: string
   },
 ): Promise<YouthEvent> {
   const created_at = new Date().toISOString()
@@ -242,6 +252,7 @@ export async function insertEvent(
       approved: event.approved,
       created_at,
       tz_version: 1,
+      edit_token_hash: event.edit_token_hash,
     })
     .returning()
 

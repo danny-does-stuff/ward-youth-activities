@@ -287,7 +287,7 @@ export function EventForm({
 
         {previewEvents.length > 0 && (
           <div className="space-y-3">
-            <h2 className="font-display text-2xl">On the schedule</h2>
+            <h2 className="font-display text-2xl">Preview</h2>
             <div className="pad overflow-hidden rounded-sm px-4">
               {previewEvents.map((event) => (
                 <EventCard key={event.id} event={event} />
